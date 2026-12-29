@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>群塔监测</title>
+<style>
+:root{color-scheme:dark;--ink:#eaf4ff;--muted:#98afc8;--line:#284361;--cyan:#76e4df;--panel:#10243e;font:14px/1.45 'Microsoft YaHei','Segoe UI',sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#0a192d;color:var(--ink)}button{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,canvas:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}[hidden]{display:none!important}
+.monitor{display:flex;flex-direction:column;min-height:555px;height:100dvh;padding:16px;background:radial-gradient(ellipse at 50% 0,#183653,#0a192d 70%)}
+.monitor:fullscreen,.monitor.is-expanded{width:100%;height:100%;padding:14px}.monitor.is-expanded{position:fixed;inset:0;z-index:20}
+.heading-actions{display:flex;gap:7px}.control{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:4px 11px;border:1px solid #365a7d;border-radius:5px;background:#132944;color:#e3efff;white-space:nowrap}.control:hover,.control[aria-expanded="true"]{border-color:#73a9d2;background:#203d61}.control svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.scene{position:relative;isolation:isolate;flex:1;min-height:0;overflow:hidden;border:1px solid #345473;border-radius:8px;background:radial-gradient(ellipse at 51% 26%,#183652 0,#0a1c31 53%,#071321 100%)}
+canvas,.labels{position:absolute;inset:0;width:100%;height:100%}canvas{touch-action:none;cursor:grab}canvas.dragging{cursor:grabbing}.labels{pointer-events:none}.pin{position:absolute;pointer-events:auto;transform:translate(-50%,-100%);padding:3px 8px;background:#112846ef;color:#d9ecff;border:1px solid #4c77a4;border-radius:4px;white-space:nowrap;font-size:12px}.pin:hover,.pin[aria-pressed="true"]{color:#fff5c5;border-color:#f9cb69;background:#705018}.pin::after{content:'';position:absolute;left:50%;bottom:-4px;width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;background:inherit;transform:translateX(-50%) rotate(45deg)}
+.info{position:absolute;left:12px;top:12px;bottom:57px;width:min(292px,40%);display:flex;flex-direction:column;z-index:2;border:1px solid #416180;border-radius:7px;background:#0d223aec;box-shadow:0 10px 24px #0004;overflow:hidden}
+.info-head{padding:9px 10px 10px;background:#153452;border-bottom:1px solid #355470}.head-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.head-title h2{font-size:14px;margin:0}.info-hide{padding:2px 7px;min-height:26px;font-size:12px}.selector{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;gap:6px}.selector button{font-size:20px;padding:0}.crane-name{display:grid;place-items:center;min-width:0;padding:0 7px;color:#eff7ff;font-weight:650;text-align:center}.info-body{overflow:auto;padding:10px;scrollbar-width:thin;scrollbar-color:#486885 transparent;overscroll-behavior:contain}
+.group+.group{margin-top:12px}.group h3{margin:0 0 6px;font-size:12px;font-weight:650;color:#a9c9e9}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0}.metrics div{padding:5px 6px;border:1px solid #2b4865;border-radius:4px;background:#173451}.metrics dt,.details dt{color:var(--muted);font-size:11px}.metrics dd{margin:2px 0 0;color:#f0f6ff;font-size:14px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}.timestamp{margin:5px 0 0;color:var(--muted);font-size:11px}.details{margin:0;border-top:1px solid var(--line)}.details div{display:grid;grid-template-columns:minmax(88px,1fr) 1.1fr;gap:6px;padding:3px 0;border-bottom:1px solid #263f595e}.details dd{margin:0;color:#edf5ff;font-size:12px;overflow-wrap:anywhere}
+.toolbar{position:absolute;z-index:1;right:12px;bottom:11px;left:12px;display:flex;align-items:center;justify-content:space-between;gap:8px}.toolbar .hint{font-size:11px;color:#b3c8de;text-shadow:0 1px 4px #000}.toolbar-actions{display:flex;gap:7px}.sample{position:absolute;top:12px;right:12px;margin:0;padding:4px 7px;background:#10233c;border:1px solid #355471;border-radius:4px;color:#a6c0da;font-size:11px;pointer-events:none}
+@media(max-width:620px){.info{left:7px;top:7px;bottom:51px}.info-body{padding:7px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.details div{grid-template-columns:minmax(70px,1fr) 1fr}.toolbar{right:7px;left:7px;bottom:7px}.toolbar .hint{display:none}.sample{top:7px;right:7px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+.monitor{padding:14px;background:radial-gradient(ellipse at 18% 14%,#45678f 0,transparent 43%),radial-gradient(ellipse at 83% 80%,#455e86 0,transparent 60%),linear-gradient(140deg,#192e48,#101d34 54%,#293f5c)}
+.dashboard{display:grid;grid-template-columns:minmax(175px,1fr) minmax(445px,2.32fr) minmax(180px,1fr);gap:11px;flex:1;min-height:0}
+.dashboard-side{display:flex;flex-direction:column;gap:11px;min-height:0}.screen-panel{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;background:linear-gradient(146deg,#304d75cc,#273e60d9 55%,#405a83b3);border:1px solid #7d9ec64f;box-shadow:0 8px 18px #101b3233}.dashboard-side .screen-panel{flex:1}.screen-panel.center{background:linear-gradient(180deg,#213b62,#385a8b)}
+.screen-title{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin:0;padding:0 10px;border:0;border-bottom:1px solid #7795bb52;background:linear-gradient(104deg,#7595c655,#2948744d 54%,transparent 55%),repeating-linear-gradient(130deg,transparent 0 9px,#a7c3ed0f 10px 11px,transparent 12px 18px);white-space:nowrap}
+.screen-title h1,.screen-title h2{display:flex;align-items:center;gap:7px;margin:0;font-size:14px;letter-spacing:.04em;font-weight:650}.screen-title :is(h1,h2)::before{content:'';width:3px;height:14px;background:#7af0e2;box-shadow:0 0 10px #72eeeb8c}.screen-title .control{min-height:27px;padding:2px 7px;font-size:11px;border-color:#75a1cc80}
+.scene{margin:10px;background:radial-gradient(ellipse at 45% 90%,#113738 0%,#092229 47%,#070f1b 77%,#030711);border-color:#7795bb52;border-radius:4px}
+.sample{background:#122643;border-color:#466e9e}.sample::before{content:'';display:inline-block;vertical-align:1px;width:6px;height:6px;margin-right:5px;border-radius:50%;background:#86f2cb;box-shadow:0 0 7px #8cf2cbaa}
+.info{width:min(268px,41%);border-color:#73a4d6;background:#142d4bee;box-shadow:0 0 0 1px #4772954d,0 10px 20px #0005}.info-head{background:linear-gradient(115deg,#39699c,#2e537e 75%,#24446d)}.info-body{background:linear-gradient(180deg,#2d557443,#142c4b99)}.group h3{color:#b7d4f1}.metrics div{background:#294f73a3;border-color:#6390b55e}.metrics dd{color:#dffcff}.details div{border-color:#87add442}.info .control{background:#183d63c9;border-color:#759fc083}
+.toolbar .control{border-color:#698fb9;background:#1b3662eb}.toolbar .hint{color:#b7cdd8}
+.side-body{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:11px 9px}.switch{display:flex;justify-content:center;gap:7px;margin-bottom:12px}.switch button{padding:2px 10px;border:1px solid #799ec352;border-radius:2px;background:#44628a8a;color:#ccdcf0;font-size:12px}.switch button[aria-pressed="true"]{color:#9dffe4;border-color:#77efd3;background:#2d6c7a8a}
+.ranking{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:5px;min-height:130px;padding-bottom:7px}.rank{display:flex;flex-direction:column;align-items:center;text-align:center;border:0;background:none;color:#e9f5ff;padding:0;min-width:0}.rank svg{width:min(38px,100%);height:42px;overflow:visible;filter:drop-shadow(0 0 9px currentColor)}.rank:nth-child(2) svg{width:min(46px,100%);height:52px}.rank .plinth{width:86%;height:10px;margin:7px 0 9px;background:#3c75a5;border-bottom:4px solid #183c62;transform:skewX(-15deg)}.rank:nth-child(2) .plinth{height:23px}.rank strong{font-size:11px;color:#a0f4e0}.rank span{font-size:11px;white-space:nowrap}.rank:hover strong{text-decoration:underline}
+.stats{width:100%;border-collapse:collapse;text-align:center;font-size:11px}.stats th{font-weight:500;color:#c6d9f2;background:#1334565c}.stats :is(th,td){padding:7px 2px;border-bottom:1px solid #8db3d949}.stats td:nth-child(3){color:#ffd58c}.stats td:nth-child(4){color:#ffd6cb}
+.alerts-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}.alert-button{display:block;text-align:left;width:100%;padding:8px 7px;border:1px solid #91aac93b;background:linear-gradient(120deg,#7391b54b,#42618672);color:#eef7ff;border-radius:3px}.alert-button:hover{border-color:#accee8}.alert-head{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:3px}.alert-head strong{font-size:12px}.alert-level{font-size:10px;color:#ffe2a7}.alert-level.is-alarm{color:#ffcdc3}.alert-desc{display:block;font-size:11px;color:#e2eeff}.alert-button time{display:block;margin-top:4px;font-size:10px;color:#c1d6ee;font-variant-numeric:tabular-nums}
+.monitor:is(:fullscreen,.is-expanded,.center-fullscreen) .dashboard{grid-template-columns:minmax(0,1fr)}.monitor:is(:fullscreen,.is-expanded,.center-fullscreen) .dashboard-side{display:none}
+@media(max-width:900px){.dashboard{grid-template-columns:minmax(0,1fr)}.dashboard-side{display:none}}
+@media(max-width:620px){.monitor{padding:7px}.scene{margin:6px}.info{width:min(227px,51%)}.screen-title{min-height:36px;padding-inline:7px}}
+</style>
+</head>
+<body>
+<main class="monitor" id="monitor">
+  <div class="dashboard">
+    <aside class="dashboard-side" aria-label="吊装排行和告警统计">
+      <section class="screen-panel" aria-labelledby="rankingTitle">
+        <header class="screen-title"><h2 id="rankingTitle">本月吊装排行榜</h2></header>
+        <div class="side-body"><div class="switch" aria-label="排行榜指标"><button type="button" data-rank="weight" aria-pressed="true">吊重</button><button type="button" data-rank="count" aria-pressed="false">吊次</button></div><div class="ranking" id="ranking"></div></div>
+      </section>
+      <section class="screen-panel" aria-labelledby="statisticsTitle">
+        <header class="screen-title"><h2 id="statisticsTitle">塔机告警统计</h2></header>
+        <div class="side-body"><div class="switch" aria-label="告警统计时间范围"><button type="button" data-period="7" aria-pressed="true">近7日</button><button type="button" data-period="30" aria-pressed="false">近30日</button></div><table class="stats"><thead><tr><th scope="col">高塔</th><th scope="col">低塔</th><th scope="col">预警次数</th><th scope="col">报警次数</th></tr></thead><tbody id="statistics"></tbody></table></div>
+      </section>
+    </aside>
+  <section class="screen-panel center" aria-labelledby="monitorTitle">
+  <header class="screen-title">
+    <h1 id="monitorTitle">群塔监测</h1>
+    <div class="heading-actions">
+      <button class="control" id="infoButton" type="button" aria-controls="craneInfo" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M8 4v12m3-8h3m-3 4h3"/></svg>塔吊信息</button>
+      <button class="control" id="fullscreenButton" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg><span>全屏</span></button>
+    </div>
+  </header>
+  <div class="scene" id="scene">
+    <canvas id="model" aria-label="群塔三维模型，可拖动旋转，滚轮缩放"></canvas>
+    <div id="labels" class="labels" aria-label="模型塔吊"></div>
+    <p class="sample">演示数据</p>
+    <aside id="craneInfo" class="info" aria-labelledby="infoTitle" hidden>
+      <header class="info-head">
+        <div class="head-title"><h2 id="infoTitle">塔吊信息</h2><button class="control info-hide" id="infoHide" type="button">收起</button></div>
+        <div class="selector">
+          <button class="control" id="previousCrane" type="button" title="上一台塔吊" aria-label="上一台塔吊">‹</button>
+          <span class="crane-name" id="craneName" aria-live="polite"></span>
+          <button class="control" id="nextCrane" type="button" title="下一台塔吊" aria-label="下一台塔吊">›</button>
+        </div>
+      </header>
+      <div class="info-body" id="infoBody" aria-live="polite">
+        <section class="group"><h3>实时数据</h3><dl class="metrics" id="metrics"></dl><p class="timestamp" id="time"></p></section>
+        <section class="group"><h3>设备详情</h3><dl class="details" id="details"></dl></section>
+      </div>
+    </aside>
+    <div class="toolbar">
+      <span class="hint">拖动旋转 · 滚轮缩放 · 点击标签定位塔吊</span>
+      <div class="toolbar-actions">
+        <button class="control" id="reset" type="button" title="恢复群塔总览">主视角</button>
+        <button class="control" id="rangeButton" type="button" aria-pressed="true">隐藏作业范围</button>
+      </div>
+    </div>
+  </div>
+  </section>
+  <aside class="dashboard-side" aria-label="塔吊预警记录">
+    <section class="screen-panel" aria-labelledby="alertsTitle">
+      <header class="screen-title"><h2 id="alertsTitle">塔吊预警记录</h2></header>
+      <div class="side-body"><ol class="alerts-list" id="alerts"></ol></div>
+    </section>
+  </aside>
+  </div>
+</main>
+<script>
+'use strict';
+const cranes = [
+  {id:'3', height:73, x:-65, z:13, boom:48, counter:16, angle:37.2*Math.PI/180, hook:45, trolley:22.5,
+    device:{number:'6092078',area:'1号楼施工区',status:'已进场',tower:'73.0 m',boomHeight:'68.0 m',boom:'48.0 m',counter:'16.0 m',hook:'66.0 m',x:'−7 m',y:'130 m',angle:'35°'},
+    live:{load:'1.28 t',torque:'28.8 t·m',rotation:'37.2°',height:'45.0 m',wind:'1.8 m/s',radius:'22.5 m',time:'2026-12-29 17:40:00'}},
+  {id:'4', height:83, x:2, z:-28, boom:52, counter:17, angle:344*Math.PI/180, hook:52, trolley:31.6,
+    device:{number:'6092079',area:'中区施工区',status:'已进场',tower:'83.0 m',boomHeight:'78.0 m',boom:'52.0 m',counter:'17.0 m',hook:'76.0 m',x:'60 m',y:'89 m',angle:'340°'},
+    live:{load:'2.06 t',torque:'65.1 t·m',rotation:'344.0°',height:'52.0 m',wind:'2.2 m/s',radius:'31.6 m',time:'2026-12-29 17:39:58'}},
+  {id:'5', height:88.8, x:68, z:23, boom:57.3, counter:26.8, angle:0.5*Math.PI/180, hook:31.1, trolley:8.4, device:{number:'6092080', area:'施工区', status:'已进场', tower:'88.8 m', boomHeight:'83.8 m', boom:'57.3 m', counter:'26.8 m', hook:'81.8 m', x:'126 m', y:'140 m', angle:'0°'}, live:{load:'631.0 t', torque:'0 t·m', rotation:'0.5°', height:'31.1 m', wind:'0.1 m/s', radius:'8.4 m', time:'2026-12-29 17:40:00'}}
+];
+const monthly = [{crane:0,weight:718.6,count:404},{crane:1,weight:1058.4,count:557},{crane:2,weight:936.3,count:601}];
+const statistics = {
+  7:[['4#','3#',12,1],['5#','4#',8,0],['5#','3#',3,0]],
+  30:[['4#','3#',47,3],['5#','4#',32,2],['5#','3#',14,0]]
+};
+const alerts=[
+  {crane:1,level:'预警',summary:'4#与3#作业范围接近',time:'17:16:20'},
+  {crane:0,level:'报警',summary:'3#与4#进入作业范围重叠区',time:'17:13:32'},
+  {crane:2,level:'预警',summary:'5#起重臂接近4#作业范围',time:'17:10:14'},
+  {crane:1,level:'预警',summary:'4#吊钩接近作业范围边界',time:'16:52:06'},
+  {crane:0,level:'预警',summary:'3#起重臂接近4#作业范围',time:'16:28:54'}
+];
+const liveFields = [['载重','load'],['力矩','torque'],['回转','rotation'],['高度','height'],['风速','wind'],['幅度','radius']];
+const deviceFields = [['设备名称','name'],['设备编号','number'],['所在区域','area'],['设备状态','status'],['塔机高度','tower'],['吊臂高度','boomHeight'],['起重臂长','boom'],['平衡臂长','counter'],['吊钩高度','hook'],['塔吊 X 轴坐标','x'],['塔吊 Y 轴坐标','y'],['塔吊偏转','angle']];
+const get = id => document.getElementById(id);
+const monitor=get('monitor'), scene=get('scene'), canvas=get('model'), context=canvas.getContext('2d');
+const info=get('craneInfo'), infoButton=get('infoButton'), fullscreenButton=get('fullscreenButton');
+const selectedCraneName=get('craneName');
+const overview={x:1,y:37,z:0,zoom:1};
+let active=-1, current=0, yaw=-.22, pitch=.24, wheelScale=1, showRanges=true, hostFullscreen=false;
+let camera={...overview}, goal={...overview}, frame=0, drag=null;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const craneName=crane=>crane.id+'#塔吊';
+const pins=cranes.map((crane,index)=>{
+  const pin=document.createElement('button');
+  pin.type='button'; pin.className='pin'; pin.textContent=craneName(crane);
+  pin.title='定位'+craneName(crane); pin.setAttribute('aria-pressed','false');
+  pin.onclick=()=>choose(index);
+  get('labels').append(pin);
+  return pin;
+});
+
+function setActiveButton(attribute,value) {
+  document.querySelectorAll('[data-'+attribute+']').forEach(button=>{
+    button.setAttribute('aria-pressed',String(button.dataset[attribute]===value));
+  });
+}
+function renderRanking(metric) {
+  const sorted=[...monthly].sort((a,b)=>b[metric]-a[metric]);
+  setActiveButton('rank',metric);
+  get('ranking').innerHTML=[1,0,2].map((place,index)=>{
+    const row=sorted[place], name=craneName(cranes[row.crane]);
+    const number=metric==='weight'?row.weight.toLocaleString('zh-CN',{minimumFractionDigits:1,maximumFractionDigits:1})+' t':row.count+' 次';
+    const medal=['#e0e9f3','#f9ce69','#d8a581'][index];
+    return '<button class="rank" type="button" data-crane="'+row.crane+'" title="第 '+(place+1)+' 名 · 定位'+name+'"><svg viewBox="0 0 40 40" aria-hidden="true" style="color:'+medal+'"><path d="M11 5h18l-1 9c-.6 5.2-3.5 8.9-8 10-4.5-1.1-7.4-4.8-8-10zM11 9H5v3a7 7 0 0 0 8 7M29 9h6v3a7 7 0 0 1-8 7m-7 5v7m-7 3h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><path d="m20 9 1.4 3 3.3.3-2.4 2.3.7 3.1-3-1.6-3 1.6.7-3.1-2.4-2.3 3.3-.3z" fill="currentColor"/></svg><div class="plinth"></div><strong>'+name+'</strong><span>'+number+'</span></button>';
+  }).join('');
+}
+function renderStatistics(period) {
+  setActiveButton('period',period);
+  get('statistics').innerHTML=statistics[period].map(row=>'<tr>'+row.map((cell,index)=>'<td>'+cell+(index>=2?' 次':'')+'</td>').join('')+'</tr>').join('');
+}
+get('alerts').innerHTML=alerts.map(alert=>{
+  const time='2026-12-29 '+alert.time;
+  return '<li><button type="button" class="alert-button" data-crane="'+alert.crane+'"><span class="alert-head"><strong>'+craneName(cranes[alert.crane])+'</strong><span class="alert-level'+(alert.level==='报警'?' is-alarm':'')+'">'+alert.level+'</span></span><span class="alert-desc">'+alert.summary+'</span><time datetime="'+time.replace(' ','T')+'">'+time+'</time></button></li>';
+}).join('');
+for(const button of document.querySelectorAll('[data-rank]')) button.onclick=()=>renderRanking(button.dataset.rank);
+for(const button of document.querySelectorAll('[data-period]')) button.onclick=()=>renderStatistics(button.dataset.period);
+for(const id of ['ranking','alerts']) get(id).onclick=event=>{
+  const button=event.target.closest('[data-crane]');
+  if(button) choose(Number(button.dataset.crane));
+};
+renderRanking('weight');
+renderStatistics('7');
+
+function showFields(id, entries, data) {
+  const list=get(id);
+  list.replaceChildren(...entries.map(([label,key])=>{
+    const wrapper=document.createElement('div'), term=document.createElement('dt'), value=document.createElement('dd');
+    term.textContent=label; value.textContent=data?.[key]??'—'; wrapper.append(term,value);
+    return wrapper;
+  }));
+}
+function toggleInfo(open) {
+  info.hidden=!open;
+  infoButton.setAttribute('aria-expanded',String(open));
+  if(!open && info.contains(document.activeElement)) infoButton.focus();
+  requestDraw();
+}
+function choose(index) {
+  active=current=(index+cranes.length)%cranes.length;
+  const crane=cranes[current];
+  selectedCraneName.textContent=craneName(crane);
+  showFields('metrics',liveFields,crane.live);
+  showFields('details',deviceFields,{...crane.device,name:craneName(crane)});
+  get('time').textContent='推送时间 '+(crane.live?.time??'—');
+  get('infoBody').scrollTop=0;
+  pins.forEach((pin,i)=>pin.setAttribute('aria-pressed',String(i===current)));
+  goal={x:crane.x+Math.cos(crane.angle)*(crane.boom-crane.counter)*.23,y:crane.height*.49,z:crane.z+Math.sin(crane.angle)*(crane.boom-crane.counter)*.23,zoom:1.65};
+  wheelScale=1;
+  toggleInfo(true);
+}
+infoButton.onclick=()=>{
+  if(info.hidden && active<0) choose(current);
+  else toggleInfo(info.hidden);
+};
+get('infoHide').onclick=()=>toggleInfo(false);
+get('previousCrane').onclick=()=>choose(current-1);
+get('nextCrane').onclick=()=>choose(current+1);
+get('reset').onclick=()=>{
+  active=-1; yaw=-.22; pitch=.24; wheelScale=1; goal={...overview};
+  pins.forEach(pin=>pin.setAttribute('aria-pressed','false'));
+  requestDraw();
+};
+get('rangeButton').onclick=event=>{
+  showRanges=!showRanges;
+  event.currentTarget.setAttribute('aria-pressed',String(showRanges));
+  event.currentTarget.textContent=showRanges?'隐藏作业范围':'显示作业范围';
+  requestDraw();
+};
+
+function updateFullscreen() {
+  const expanded=hostFullscreen || document.fullscreenElement===monitor || monitor.classList.contains('is-expanded');
+  monitor.classList.toggle('center-fullscreen',expanded);
+  fullscreenButton.setAttribute('aria-pressed',String(expanded));
+  fullscreenButton.querySelector('span').textContent=expanded?'退出全屏':'全屏';
+  requestDraw();
+}
+fullscreenButton.onclick=async()=>{
+  if(hostFullscreen) parent.postMessage({channel:'xa-crane-monitor',action:'exit'},'*');
+  else if(document.fullscreenElement===monitor) await document.exitFullscreen();
+  else if(monitor.classList.contains('is-expanded')) monitor.classList.remove('is-expanded');
+  else {
+    if(parent!==window) parent.postMessage({channel:'xa-crane-monitor',action:'enter'},'*');
+    else {
+      try {await monitor.requestFullscreen();}
+      catch {monitor.classList.add('is-expanded');}
+    }
+  }
+  updateFullscreen();
+};
+window.addEventListener('message',event=>{
+  if(event.source!==parent || event.data?.channel!=='xa-crane-monitor' || event.data.action!=='state') return;
+  hostFullscreen=event.data.active===true;
+  updateFullscreen();
+});
+document.addEventListener('fullscreenchange',updateFullscreen);
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && hostFullscreen) parent.postMessage({channel:'xa-crane-monitor',action:'exit'},'*');
+  if(event.key==='Escape' && monitor.classList.contains('is-expanded')) {
+    monitor.classList.remove('is-expanded'); updateFullscreen();
+  }
+});
+
+let width, height, center, scale, sin, cos, rise, tilt;
+function project([x,y,z]) {
+  const side=(x-camera.x)*cos+(z-camera.z)*sin;
+  const away=-(x-camera.x)*sin+(z-camera.z)*cos;
+  return [center+side*scale,height*.536+(away*rise-(y-camera.y)*tilt)*scale];
+}
+function segment(a,b,color,size=1) {
+  const p=project(a), q=project(b);
+  context.beginPath(); context.moveTo(...p); context.lineTo(...q);
+  context.strokeStyle=color; context.lineWidth=size; context.stroke();
+}
+function surface(points,fill,edge) {
+  context.beginPath();
+  points.forEach((point,index)=>context[index?'lineTo':'moveTo'](...project(point)));
+  context.closePath(); context.fillStyle=fill; context.fill();
+  context.strokeStyle=edge; context.lineWidth=1; context.stroke();
+}
+function lattice(start,end,width,sections,color) {
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  const vertical=start[0]===end[0]&&start[2]===end[2];
+  const dx=end[0]-start[0], dz=end[2]-start[2], length=Math.hypot(dx,dz)||1;
+  const at=(i,[a,b])=>{
+    const n=i/sections, x=start[0]+dx*n,y=start[1]+(end[1]-start[1])*n,z=start[2]+dz*n;
+    return vertical?[x+a*width,y,z+b*width]:[x-dz/length*a*width,y+b*width,z+dx/length*a*width];
+  };
+  for(const corner of corners) segment(at(0,corner),at(sections,corner),color,1.25);
+  for(let i=0;i<=sections;i++) corners.forEach((corner,j)=>{
+    const next=corners[(j+1)%corners.length];
+    segment(at(i,corner),at(i,next),color,.8);
+    if(i<sections) segment(at(i,i%2===0?corner:next),at(i+1,i%2===0?next:corner),color,.7);
+  });
+}
+function drawCrane(crane,selected) {
+  const {x,z,boom,counter,angle,hook}=crane;
+  const arm=crane.height-5, gold=selected?'#ffdb78':active>=0?'#967c54':'#d0a05e';
+  const along=(distance,y)=>[x+Math.cos(angle)*distance,y,z+Math.sin(angle)*distance];
+  surface([[x-4,0,z-4],[x+4,0,z-4],[x+4,0,z+4],[x-4,0,z+4]],'#6c8a9d','#9db2ba');
+  lattice([x,0,z],[x,arm,z],1.5,Math.round(arm/4.5),gold);
+  lattice(along(-counter,arm),along(boom,arm),1.05,Math.round((boom+counter)/5),gold);
+  segment([x,crane.height,z],along(boom*.76,arm),gold);
+  segment([x,crane.height,z],along(-counter*.82,arm),gold);
+  const trolley=crane.trolley??boom*.62, low=Math.min(arm-2,hook), point=project(along(trolley,low));
+  segment(along(trolley,arm),along(trolley,low),selected?'#fff0a0':'#a4aeb7');
+  context.strokeStyle=gold;context.lineWidth=1.6;
+  context.beginPath();context.arc(point[0]+2,point[1]+3,2.6,0,Math.PI*1.5);context.stroke();
+  surface([along(-counter,arm+1),along(-counter+5,arm+1),along(-counter+5,arm-2),along(-counter,arm-2)],'#87949c',gold);
+}
+function draw() {
+  frame=0;
+  let moving=false;
+  for (const key of Object.keys(goal)) {
+    const difference=goal[key]-camera[key];
+    if(!reduced.matches && Math.abs(difference)>.018) {camera[key]+=difference*.16;moving=true;}
+    else camera[key]=goal[key];
+  }
+  width=scene.clientWidth; height=scene.clientHeight;
+  if(!width||!height||!context) return;
+  const dpr=Math.min(devicePixelRatio||1,2);
+  const w=Math.round(width*dpr),h=Math.round(height*dpr);
+  if(canvas.width!==w||canvas.height!==h) {canvas.width=w;canvas.height=h;}
+  context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,width,height);
+  const reserved=info.hidden?0:info.offsetLeft+info.offsetWidth;
+  const available=width-reserved;
+  center=reserved+available*.5;
+  const groupScale=Math.min(width/242,height/157);
+  const focused=cranes[active];
+  const focusScale=focused?Math.min(available/(focused.boom+focused.counter+18),height/(focused.height*1.28)):groupScale;
+  const focusProgress=(camera.zoom-1)/.65;
+  scale=(groupScale+(focusScale-groupScale)*focusProgress)*wheelScale;
+  sin=Math.sin(yaw);cos=Math.cos(yaw);rise=Math.sin(pitch);tilt=Math.cos(pitch);
+  for(let i=-360;i<=360;i+=12) {
+    segment([i,0,-360],[i,0,360],'#456b9045');
+    segment([-360,0,i],[360,0,i],'#456b9045');
+  }
+  if(showRanges) cranes.forEach((crane,i)=>{
+    const radius=crane.boom;
+    const circle=Array.from({length:48},(_,j)=>{
+      const angle=2*Math.PI*j/48; return [crane.x+radius*Math.cos(angle),0,crane.z+radius*Math.sin(angle)];
+    });
+    surface(circle,i===active?'#47d7b234':'#3acaa716',i===active?'#6ce7c688':'#47968e55');
+  });
+  cranes.map((crane,i)=>({crane,i,depth:-crane.x*sin+crane.z*cos})).sort((a,b)=>a.depth-b.depth).forEach(({crane,i})=>drawCrane(crane,i===active));
+  pins.forEach((pin,i)=>{
+    const crane=cranes[i], [x,y]=project([crane.x,crane.height+1,crane.z]);
+    pin.style.left=x+'px';pin.style.top=y+'px';
+    pin.hidden=x<reserved+23||x>width-23||y<24||y>height-44;
+  });
+  if(moving) requestDraw();
+}
+function requestDraw(){if(!frame) frame=requestAnimationFrame(draw);}
+canvas.addEventListener('pointerdown',event=>{
+  if(event.button!==0) return;
+  drag={id:event.pointerId,x:event.clientX,y:event.clientY};
+  canvas.setPointerCapture(event.pointerId);canvas.classList.add('dragging');
+});
+canvas.addEventListener('pointermove',event=>{
+  if(drag?.id!==event.pointerId) return;
+  yaw+=(event.clientX-drag.x)*.008;
+  pitch=Math.max(.08,Math.min(1.51,pitch-(event.clientY-drag.y)*.007));
+  drag={id:event.pointerId,x:event.clientX,y:event.clientY};requestDraw();
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(event,()=>{drag=null;canvas.classList.remove('dragging');});
+canvas.addEventListener('wheel',event=>{
+  event.preventDefault(); wheelScale=Math.max(.55,Math.min(2.25,wheelScale*Math.exp(-event.deltaY*.0014)));requestDraw();
+},{passive:false});
+new ResizeObserver(requestDraw).observe(scene);
+requestDraw();
+</script>
+</body>
+</html>

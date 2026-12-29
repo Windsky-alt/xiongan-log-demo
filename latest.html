@@ -56,6 +56,7 @@
   .content{flex:1;overflow:auto;padding:22px 22px 50px}
   .content.briefing-content{padding:0;overflow:hidden}
   .briefing-frame{display:block;width:100%;height:100%;border:0;background:#fff}
+  .briefing-frame.crane-expanded{position:fixed;inset:0;z-index:20000;width:100vw!important;height:100dvh!important}
   .toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
   .ledger-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:12px 14px;border:1px solid #e4edf6;background:#fbfdff;border-radius:6px;color:#435873;font-size:14px}
   .ledger-filter input{height:34px;border:1px solid #d8e3ef;border-radius:4px;padding:0 9px;color:#435873;background:#fff}
@@ -273,7 +274,7 @@
       <div class="item" data-home="1">首页</div>
       <div class="item" data-go="profile">个人中心</div>
       <div class="item">人员管理</div>
-      <div class="item">设备管理</div>
+      <div class="item" data-module="equipment">设备管理</div>
       <div class="item">物资管理</div>
       <div class="item">视频中心</div>
       <div class="item active" data-module="progress">进度管理</div>
@@ -1023,7 +1024,9 @@ function renderNav(){
   document.querySelectorAll("#topNav [data-home]").forEach(el=>{
     el.onclick=()=>{ route={module:"progress",view:"ledger",target:null,childId:null}; render(); };
   });
-  $("#sideMenu").innerHTML = route.module==="bim"
+  $("#sideMenu").innerHTML = route.module==="equipment"
+    ? `<div class="menu-group">设备管理</div><div class="menu-item active" data-go="craneMonitor">群塔监测</div>`
+    : route.module==="bim"
     ? `<div class="menu-group">BIM应用</div><div class="menu-item ${route.view==="bimUnified"?"active":""}" data-go="bimUnified">BIM模型</div><div class="menu-item ${route.view==="panoramaLedger"?"active":""}" data-go="panoramaLedger">全景照片台账</div><div class="menu-item ${route.view==="annotationLedger"?"active":""}" data-go="annotationLedger">批注台账</div>`
     : `<div class="menu-group">${route.module==="quality"?"质量管理":"进度管理"}</div>
        <div class="menu-item ${route.view==="ledger"?"active":""}" data-go="ledger">${route.module==="quality"?"质量日志":"施工日志"}</div>
@@ -1032,7 +1035,9 @@ function renderNav(){
     el.onclick = ()=>go(el.dataset.go);
   });
   const c = $("#crumbs");
-  if(route.view==="panoramaLedger"){
+  if(route.view==="craneMonitor"){
+    c.innerHTML = `<span>设备管理</span><span>/</span><span class="cur">群塔监测</span>`;
+  }else if(route.view==="panoramaLedger"){
     c.innerHTML = `<span>BIM应用</span><span>/</span><span class="cur">全景照片台账</span>`;
   }else if(route.view==="bimUnified"){
     c.innerHTML = `<span>BIM应用</span><span>/</span><span class="cur">BIM模型</span>`;
@@ -1063,10 +1068,10 @@ function renderNav(){
 }
 
 function switchModule(module){
-  route.module=module; route.view=module==="bim"?"bimUnified":"ledger"; route.target=null; route.childId=null;
+  route.module=module; route.view=module==="bim"?"bimUnified":module==="equipment"?"craneMonitor":"ledger"; route.target=null; route.childId=null;
   if(module==="quality") ensureQualityDaily();
   else if(module==="progress") ensureDaily(true);
-  if(module!=="bim") ensureLogNumbers();
+  if(module==="progress"||module==="quality") ensureLogNumbers();
 (function(){var u=document.getElementById("userEntry");if(u)u.onclick=function(){route={module:route.module,view:"profile",target:null,childId:null};render()}})();
 (function(){var a=document.querySelector("a.mobile-entry");if(a){var h=a.getAttribute("href")||"";if(h.indexOf("?")<0)a.setAttribute("href",h+"?v="+BUILD)}})();
   render();
@@ -4863,10 +4868,35 @@ function openArchiveDirPicker(r){
   };
 }
 
+function activeCraneFrame(){
+  return document.querySelector('#content iframe[title="群塔监测"]');
+}
+function notifyCraneFullscreen(frame){
+  const active=document.fullscreenElement===frame || frame.classList.contains('crane-expanded');
+  frame.contentWindow.postMessage({channel:'xa-crane-monitor',action:'state',active},'*');
+}
+document.addEventListener('fullscreenchange',()=>{
+  const frame=activeCraneFrame();
+  if(frame) notifyCraneFullscreen(frame);
+});
+window.addEventListener('message',async event=>{
+  const frame=activeCraneFrame(),message=event.data;
+  if(!frame || event.source!==frame.contentWindow || message?.channel!=='xa-crane-monitor') return;
+  if(message.action==='enter'){
+    try { await frame.requestFullscreen(); }
+    catch { frame.classList.add('crane-expanded'); }
+  }else if(message.action==='exit'){
+    if(document.fullscreenElement===frame) await document.exitFullscreen();
+    frame.classList.remove('crane-expanded');
+  }else return;
+  notifyCraneFullscreen(frame);
+});
+
 function render(){
   renderNav();
-  $("#content").classList.toggle("briefing-content", route.view==="panoramaLedger" || route.view==="annotationLedger" || route.view==="profile" || route.view==="briefing" || route.view==="processBriefing" || route.view==="measurementLedger" || route.view==="bimUnified");
-  if(route.view==="briefing") renderBriefing();
+  $("#content").classList.toggle("briefing-content", route.view==="craneMonitor" || route.view==="panoramaLedger" || route.view==="annotationLedger" || route.view==="profile" || route.view==="briefing" || route.view==="processBriefing" || route.view==="measurementLedger" || route.view==="bimUnified");
+  if(route.view==="craneMonitor") $("#content").innerHTML = `<iframe class="briefing-frame" title="群塔监测" allow="fullscreen" allowfullscreen src="群塔监测_原型.html?v=5"></iframe>`;
+  else if(route.view==="briefing") renderBriefing();
   else if(route.view==="processBriefing") renderProcessBriefing();
   else if(route.view==="measurementLedger") renderMeasurementLedger();
   else if(route.view==="bimUnified") renderBimUnified();
@@ -4891,6 +4921,7 @@ ensureLogNumbers();
   if(h === "annotationLedger") route = { module:"bim", view:"annotationLedger", target:null, childId:null };
   else if(h === "panoramaLedger") route = { module:"bim", view:"panoramaLedger", target:null, childId:null };
   else if(h === "bim") route = { module:"bim", view:"bimUnified", target:null, childId:null };
+  else if(h === "craneMonitor") route = { module:"equipment", view:"craneMonitor", target:null, childId:null };
 })();
 render();
 
