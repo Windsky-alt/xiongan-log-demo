@@ -4895,7 +4895,7 @@ window.addEventListener('message',async event=>{
 function render(){
   renderNav();
   $("#content").classList.toggle("briefing-content", route.view==="craneMonitor" || route.view==="panoramaLedger" || route.view==="annotationLedger" || route.view==="profile" || route.view==="briefing" || route.view==="processBriefing" || route.view==="measurementLedger" || route.view==="bimUnified");
-  if(route.view==="craneMonitor") $("#content").innerHTML = `<iframe class="briefing-frame" title="群塔监测" allow="fullscreen" allowfullscreen src="群塔监测_原型.html?v=5"></iframe>`;
+  if(route.view==="craneMonitor") $("#content").innerHTML = `<iframe class="briefing-frame" title="群塔监测" allow="fullscreen" allowfullscreen src="群塔监测_原型.html?v=6"></iframe>`;
   else if(route.view==="briefing") renderBriefing();
   else if(route.view==="processBriefing") renderProcessBriefing();
   else if(route.view==="measurementLedger") renderMeasurementLedger();

@@ -34,6 +34,12 @@ canvas,.labels{position:absolute;inset:0;width:100%;height:100%}canvas{touch-act
 .monitor:is(:fullscreen,.is-expanded,.center-fullscreen) .dashboard{grid-template-columns:minmax(0,1fr)}.monitor:is(:fullscreen,.is-expanded,.center-fullscreen) .dashboard-side{display:none}
 @media(max-width:900px){.dashboard{grid-template-columns:minmax(0,1fr)}.dashboard-side{display:none}}
 @media(max-width:620px){.monitor{padding:7px}.scene{margin:6px}.info{width:min(227px,51%)}.screen-title{min-height:36px;padding-inline:7px}}
+.scene{--info-left:12px;--info-width:min(268px,41%)}
+.info{left:var(--info-left);width:var(--info-width)}
+.info-edge{position:absolute;left:0;top:50%;z-index:3;transform:translateY(-50%);padding:0;width:26px;height:44px;border:1px solid #73a4d6;border-radius:0 6px 6px 0;background:#1b3b60;color:#dcf2ff;display:grid;place-items:center;box-shadow:2px 2px 10px #0004}
+.info-edge:hover{background:#2d5b8b}.info-edge svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.info-edge[aria-expanded="true"]{left:calc(var(--info-left) + var(--info-width) - 1px)}.info-edge[aria-expanded="true"] svg{transform:rotate(180deg)}
+@media(max-width:620px){.scene{--info-left:7px;--info-width:min(227px,51%)}}
 </style>
 </head>
 <body>
@@ -53,7 +59,6 @@ canvas,.labels{position:absolute;inset:0;width:100%;height:100%}canvas{touch-act
   <header class="screen-title">
     <h1 id="monitorTitle">群塔监测</h1>
     <div class="heading-actions">
-      <button class="control" id="infoButton" type="button" aria-controls="craneInfo" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M8 4v12m3-8h3m-3 4h3"/></svg>塔吊信息</button>
       <button class="control" id="fullscreenButton" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg><span>全屏</span></button>
     </div>
   </header>
@@ -61,9 +66,10 @@ canvas,.labels{position:absolute;inset:0;width:100%;height:100%}canvas{touch-act
     <canvas id="model" aria-label="群塔三维模型，可拖动旋转，滚轮缩放"></canvas>
     <div id="labels" class="labels" aria-label="模型塔吊"></div>
     <p class="sample">演示数据</p>
+    <button class="info-edge" id="infoButton" type="button" aria-controls="craneInfo" aria-expanded="false" aria-label="展开塔吊信息" title="展开塔吊信息"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 5 5-5 5m5-10 5 5-5 5"/></svg></button>
     <aside id="craneInfo" class="info" aria-labelledby="infoTitle" hidden>
       <header class="info-head">
-        <div class="head-title"><h2 id="infoTitle">塔吊信息</h2><button class="control info-hide" id="infoHide" type="button">收起</button></div>
+        <div class="head-title"><h2 id="infoTitle">塔吊信息</h2></div>
         <div class="selector">
           <button class="control" id="previousCrane" type="button" title="上一台塔吊" aria-label="上一台塔吊">‹</button>
           <span class="crane-name" id="craneName" aria-live="polite"></span>
@@ -176,9 +182,13 @@ function showFields(id, entries, data) {
   }));
 }
 function toggleInfo(open) {
+  const moveFocus=!open && info.contains(document.activeElement);
   info.hidden=!open;
+  const label=open?'收起塔吊信息':'展开塔吊信息';
   infoButton.setAttribute('aria-expanded',String(open));
-  if(!open && info.contains(document.activeElement)) infoButton.focus();
+  infoButton.setAttribute('aria-label',label);
+  infoButton.title=label;
+  if(moveFocus) infoButton.focus();
   requestDraw();
 }
 function choose(index) {
@@ -198,7 +208,6 @@ infoButton.onclick=()=>{
   if(info.hidden && active<0) choose(current);
   else toggleInfo(info.hidden);
 };
-get('infoHide').onclick=()=>toggleInfo(false);
 get('previousCrane').onclick=()=>choose(current-1);
 get('nextCrane').onclick=()=>choose(current+1);
 get('reset').onclick=()=>{
